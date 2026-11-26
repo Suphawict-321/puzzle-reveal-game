@@ -12,9 +12,14 @@ export interface PuzzleRecord {
   blob: Blob
   w: number
   h: number
+  /** รูปเฉลย (ไม่บังคับ) */
+  answerBlob?: Blob
+  answerW?: number
+  answerH?: number
 }
 export interface Puzzle extends PuzzleRecord {
   url: string
+  answerUrl?: string
 }
 
 const KEY = 'puzzles'
@@ -28,7 +33,14 @@ export function usePuzzles() {
   useEffect(() => {
     get<PuzzleRecord[]>(KEY)
       .then((recs) => {
-        setItems((recs ?? []).map((r) => ({ ...r, question: r.question ?? '', url: URL.createObjectURL(r.blob) })))
+        setItems(
+          (recs ?? []).map((r) => ({
+            ...r,
+            question: r.question ?? '',
+            url: URL.createObjectURL(r.blob),
+            answerUrl: r.answerBlob ? URL.createObjectURL(r.answerBlob) : undefined,
+          })),
+        )
       })
       .catch(() => {})
       .finally(() => {
@@ -41,7 +53,7 @@ export function usePuzzles() {
   useEffect(() => {
     if (!loaded.current) return
     const t = setTimeout(() => {
-      set(KEY, items.map(({ url: _url, ...rec }) => rec)).catch(() => {})
+      set(KEY, items.map(({ url: _url, answerUrl: _answerUrl, ...rec }) => rec)).catch(() => {})
     }, 250)
     return () => clearTimeout(t)
   }, [items])
@@ -73,10 +85,40 @@ export function usePuzzles() {
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
   }, [])
 
+  const setAnswerImage = useCallback(async (id: string, file: File) => {
+    try {
+      const { blob, w, h } = await processImage(file)
+      const answerUrl = URL.createObjectURL(blob)
+      setItems((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p
+          if (p.answerUrl) URL.revokeObjectURL(p.answerUrl)
+          return { ...p, answerBlob: blob, answerW: w, answerH: h, answerUrl }
+        }),
+      )
+      return true
+    } catch {
+      return false
+    }
+  }, [])
+
+  const clearAnswerImage = useCallback((id: string) => {
+    setItems((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p
+        if (p.answerUrl) URL.revokeObjectURL(p.answerUrl)
+        return { ...p, answerBlob: undefined, answerW: undefined, answerH: undefined, answerUrl: undefined }
+      }),
+    )
+  }, [])
+
   const remove = useCallback((id: string) => {
     setItems((prev) => {
       const t = prev.find((p) => p.id === id)
-      if (t) URL.revokeObjectURL(t.url)
+      if (t) {
+        URL.revokeObjectURL(t.url)
+        if (t.answerUrl) URL.revokeObjectURL(t.answerUrl)
+      }
       return prev.filter((p) => p.id !== id)
     })
   }, [])
@@ -85,18 +127,31 @@ export function usePuzzles() {
     setItems((prev) => arrayMove(prev, from, to))
   }, [])
 
+  /** เรียงใหม่ตามลำดับ id ที่ให้มา (id ที่ไม่อยู่ในลิสต์ต่อท้ายตามลำดับเดิม) */
+  const reorder = useCallback((ids: string[]) => {
+    setItems((prev) => {
+      const byId = new Map(prev.map((p) => [p.id, p]))
+      const head = ids.flatMap((id) => byId.get(id) ?? [])
+      const rest = prev.filter((p) => !ids.includes(p.id))
+      return [...head, ...rest]
+    })
+  }, [])
+
   const setAllPieces = useCallback((n: number) => {
     setItems((prev) => prev.map((p) => ({ ...p, pieces: n })))
   }, [])
 
   const clear = useCallback(() => {
     setItems((prev) => {
-      prev.forEach((p) => URL.revokeObjectURL(p.url))
+      prev.forEach((p) => {
+        URL.revokeObjectURL(p.url)
+        if (p.answerUrl) URL.revokeObjectURL(p.answerUrl)
+      })
       return []
     })
   }, [])
 
-  return { items, ready, add, update, remove, move, setAllPieces, clear }
+  return { items, ready, add, update, setAnswerImage, clearAnswerImage, remove, move, reorder, setAllPieces, clear }
 }
 export type PuzzleLib = ReturnType<typeof usePuzzles>
 

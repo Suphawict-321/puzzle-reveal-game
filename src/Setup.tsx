@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AnimatePresence, motion } from 'framer-motion'
-import { GripVertical, Play, Scissors, X } from 'lucide-react'
+import { GripVertical, ImagePlus, Play, Scissors, Shuffle, Undo2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { gridFor } from './jigsaw'
 import { PAPERS } from './paper'
@@ -30,6 +30,17 @@ interface Props {
 }
 
 const EASE = [0.22, 1, 0.36, 1] as const
+/** สุ่มลำดับด้วย Fisher-Yates และรับประกันว่าไม่เหมือนลำดับเดิม (เมื่อมีมากกว่า 1 รายการ) */
+function shuffledIds(ids: string[]) {
+  const out = [...ids]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  if (out.length > 1 && out.every((id, i) => id === ids[i])) out.push(out.shift()!)
+  return out
+}
+
 const Num = ({ children }: { children: React.ReactNode }) => (
   <span className="font-display tabular-nums">{children}</span>
 )
@@ -40,6 +51,8 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
   const [error, setError] = useState('')
+  // เก็บลำดับก่อน/หลังสุ่มไว้ย้อนกลับ ปุ่มย้อนใช้ได้เฉพาะตอนที่คิวยังเรียงตามผลสุ่มอยู่เท่านั้น
+  const [shuffle, setShuffle] = useState<{ before: string[]; after: string[] } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const sensors = useSensors(
@@ -75,6 +88,19 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
   }
 
   const empty = items.length === 0
+  const ids = items.map((p) => p.id)
+  const canUndo = !!shuffle && shuffle.after.length === ids.length && shuffle.after.every((id, i) => id === ids[i])
+
+  const doShuffle = () => {
+    const after = shuffledIds(ids)
+    setShuffle({ before: ids, after })
+    lib.reorder(after)
+  }
+  const undoShuffle = () => {
+    if (!shuffle) return
+    lib.reorder(shuffle.before)
+    setShuffle(null)
+  }
 
   return (
     <div className="mx-auto flex min-h-full max-w-3xl flex-col px-6 pb-32 pt-8">
@@ -173,12 +199,28 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
             </span>
           </h2>
           {!empty && (
-            <button
-              className="text-sm text-ink3 underline decoration-dotted underline-offset-4 transition-colors duration-150 hover:text-danger"
-              onClick={() => confirm('ลบรูปทั้งหมดออกจากคิว?') && lib.clear()}
-            >
-              ลบทั้งหมด
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                className={`btn h-9 gap-1.5 px-3 text-sm ${canUndo ? 'btn-ghost' : 'bg-sun'}`}
+                disabled={items.length < 2}
+                onClick={doShuffle}
+              >
+                <Shuffle size={16} strokeWidth={2} />
+                {canUndo ? 'สุ่มอีกที' : 'สุ่มลำดับ'}
+              </button>
+              {canUndo && (
+                <button className="btn btn-ghost h-9 gap-1.5 px-3 text-sm" onClick={undoShuffle}>
+                  <Undo2 size={16} strokeWidth={2} />
+                  ย้อนกลับ
+                </button>
+              )}
+              <button
+                className="text-sm text-ink3 underline decoration-dotted underline-offset-4 transition-colors duration-150 hover:text-danger"
+                onClick={() => confirm('ลบรูปทั้งหมดออกจากคิว?') && lib.clear()}
+              >
+                ลบทั้งหมด
+              </button>
+            </div>
           )}
         </div>
 
@@ -318,6 +360,8 @@ function Row({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
         </div>
       </div>
 
+      <AnswerSlot p={p} index={index} lib={lib} />
+
       <button
         onClick={() => lib.remove(p.id)}
         aria-label={`ลบภาพที่ ${index + 1}`}
@@ -326,5 +370,79 @@ function Row({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
         <X size={18} strokeWidth={2} />
       </button>
     </motion.li>
+  )
+}
+
+/** ช่องรูปเฉลย (ไม่บังคับ): กดหรือลากรูปมาวาง */
+function AnswerSlot({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [over, setOver] = useState(false)
+
+  const pick = async (f?: File | null) => {
+    if (!f || !f.type.startsWith('image/')) return
+    setBusy(true)
+    setFailed(false)
+    setFailed(!(await lib.setAnswerImage(p.id, f)))
+    setBusy(false)
+  }
+
+  return (
+    <div className="shrink-0 text-center">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label={`เลือกรูปเฉลยภาพที่ ${index + 1}`}
+        onChange={(e) => {
+          pick(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+      {p.answerUrl ? (
+        <div className="relative">
+          <button
+            onClick={() => fileRef.current?.click()}
+            aria-label={`เปลี่ยนรูปเฉลยภาพที่ ${index + 1}`}
+            className="block rotate-2 border-2 border-ink bg-white p-1 pb-2.5 shadow-[2px_2px_0_var(--color-ink)]"
+          >
+            <img src={p.answerUrl} alt="" className="h-12 w-16 object-cover" />
+          </button>
+          <button
+            onClick={() => lib.clearAnswerImage(p.id)}
+            aria-label={`ลบรูปเฉลยภาพที่ ${index + 1}`}
+            className="absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full border-2 border-ink bg-card transition-colors duration-150 hover:bg-tomato"
+          >
+            <X size={12} strokeWidth={3} />
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => fileRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setOver(true)
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setOver(false)
+            pick(e.dataTransfer.files[0])
+          }}
+          aria-label={`เพิ่มรูปเฉลยภาพที่ ${index + 1}`}
+          className={`flex h-[62px] w-[76px] flex-col items-center justify-center gap-0.5 rounded-md border-2 border-dashed border-ink text-xs transition-colors duration-150 ${
+            over ? 'bg-sun' : 'bg-card hover:bg-sun/40'
+          }`}
+        >
+          <ImagePlus size={18} strokeWidth={2} />
+          เพิ่ม
+        </button>
+      )}
+      <div className={`mt-1 text-[11px] ${failed ? 'text-danger' : 'text-ink3'}`}>
+        {failed ? 'ไม่สำเร็จ' : busy ? 'กำลังเตรียม' : 'รูปเฉลย'}
+      </div>
+    </div>
   )
 }

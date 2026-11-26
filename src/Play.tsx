@@ -50,6 +50,8 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
   const revealed = useMemo(() => new Set(entry.revealed), [entry.revealed])
   const isLast = idx === puzzles.length - 1
   const { ref, size } = useFit(p.w / p.h)
+  const { ref: aRef, size: aSize } = useFit(p.answerW && p.answerH ? p.answerW / p.answerH : 1)
+  const [answerShown, setAnswerShown] = useState(false)
 
   const commit = useCallback(
     (next: { revealed: number[]; done: boolean }) => {
@@ -72,6 +74,9 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
 
   const revealAll = useCallback(() => {
     setWave(true)
+    // รูปเฉลยลอยเข้ามาหลังชิ้นจิ๊กซอปลิวออกหมด
+    setAnswerShown(false)
+    setTimeout(() => setAnswerShown(true), 1100)
     commit({ revealed: Array.from({ length: total }, (_, i) => i), done: true })
     setTimeout(celebrate, 450)
   }, [commit, total])
@@ -114,6 +119,8 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
 
   const doneCount = puzzles.filter((q) => prog[q.id]?.done).length
 
+  // เปิดดูภาพที่เฉลยไว้แล้ว (ไม่ใช่เพิ่งกดเฉลย) ให้แสดงรูปเฉลยทันที
+  const showAnswerImage = entry.done && !!p.answerUrl && (answerShown || !wave)
   const question = p.question?.trim() || DEFAULT_QUESTION
   const qSize = question.length > 70 ? 'text-xl sm:text-2xl' : question.length > 36 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
   const answerWords = (p.answer || '—').split(/\s+/).filter(Boolean)
@@ -148,29 +155,58 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
         </div>
       </div>
 
-      {/* กระดาน */}
-      <div ref={ref} className="my-6 flex min-h-0 flex-1 items-center justify-center">
-        {size.w > 0 && (
-          <AnimatePresence mode="wait">
+      {/* กระดาน (+ รูปเฉลยข้างกระดานเมื่อเฉลยแล้ว) */}
+      <div className="my-6 flex min-h-0 flex-1 gap-10 max-md:flex-col max-md:gap-6">
+        <div
+          ref={ref}
+          className={`flex min-h-0 min-w-0 items-center justify-center ${showAnswerImage ? 'flex-[3]' : 'flex-1'}`}
+        >
+          {size.w > 0 && (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={p.id}
+                initial={{ opacity: 0, y: 12, rotate: -1.5 }}
+                animate={{ opacity: 1, y: 0, rotate: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3, ease: EASE }}
+              >
+                <Board
+                  puzzle={p}
+                  width={size.w}
+                  height={size.h}
+                  revealed={revealed}
+                  wave={wave}
+                  showNumbers={showNumbers}
+                  onReveal={revealPiece}
+                />
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </div>
+        {/* ติดตั้งไว้ตลอดเพื่อให้วัดขนาดได้ แต่ซ่อนจนกว่าจะเฉลย */}
+        <div
+          ref={aRef}
+          className={`min-h-0 min-w-0 items-center justify-center ${showAnswerImage ? 'flex flex-[2]' : 'hidden'}`}
+        >
+          {showAnswerImage && aSize.w > 0 && (
             <motion.div
               key={p.id}
-              initial={{ opacity: 0, y: 12, rotate: -1.5 }}
-              animate={{ opacity: 1, y: 0, rotate: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3, ease: EASE }}
+              initial={{ opacity: 0, x: 90, rotate: 14, scale: 0.85 }}
+              animate={{ opacity: 1, x: 0, rotate: 3, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+              className="relative border-[3px] border-ink bg-white p-2 pb-7 shadow-hard-lg"
             >
-              <Board
-                puzzle={p}
-                width={size.w}
-                height={size.h}
-                revealed={revealed}
-                wave={wave}
-                showNumbers={showNumbers}
-                onReveal={revealPiece}
+              <img
+                src={p.answerUrl}
+                alt={`รูปเฉลย: ${p.answer}`}
+                style={{ width: aSize.w * 0.84, height: aSize.h * 0.84 }}
+                className="block object-cover"
               />
+              <span className="absolute inset-x-0 bottom-1.5 text-center font-display text-xs text-ink3">รูปเฉลย</span>
+              <span className="tape -top-3 left-1/2 -translate-x-1/2 -rotate-3" />
             </motion.div>
-          </AnimatePresence>
-        )}
+          )}
+        </div>
       </div>
 
       {/* คำถาม / คำตอบ */}

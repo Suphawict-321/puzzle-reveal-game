@@ -51,8 +51,32 @@ test('เล่นเกมต่อเนื่องหลายรูป: ต
   // ภาพที่ 1 ตั้งคำถามเอง ส่วนภาพที่ 2-3 เว้นว่างไว้ให้ใช้คำถามเริ่มต้น
   const customQ = 'ชายหาดนี้อยู่จังหวัดอะไร?'
   await page.getByLabel('คำถามภาพที่ 1').fill(customQ)
+  // ภาพที่ 1 ใส่รูปเฉลย (PNG 1x1) ส่วนภาพที่ 2-3 ไม่ใส่
+  await page.getByLabel('เลือกรูปเฉลยภาพที่ 1').setInputFiles({
+    name: 'answer.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  })
+  await expect(page.getByRole('button', { name: 'เปลี่ยนรูปเฉลยภาพที่ 1' })).toBeVisible()
   await rows.nth(0).locator('input[type=range]').fill('48')
   await expect(rows.nth(0)).toContainText('ชิ้น')
+
+  // 2.5) สุ่มลำดับ: รูปครบเท่าเดิมแต่ลำดับเปลี่ยน แล้วย้อนกลับได้
+  const order = async () =>
+    Promise.all([1, 2, 3].map((n) => page.getByLabel(`ข้อความเฉลยภาพที่ ${n}`).inputValue()))
+  const before = await order()
+  await page.getByRole('button', { name: 'สุ่มลำดับ' }).click()
+  await expect(page.getByRole('button', { name: 'ย้อนกลับ' })).toBeVisible()
+  await expect(rows).toHaveCount(3)
+  const shuffled = await order()
+  expect([...shuffled].sort()).toEqual([...before].sort())
+  expect(shuffled).not.toEqual(before)
+  await page.getByRole('button', { name: 'ย้อนกลับ' }).click()
+  await expect(page.getByRole('button', { name: 'ย้อนกลับ' })).toHaveCount(0)
+  expect(await order()).toEqual(before)
 
   // 3) เริ่มเกม
   await page.getByRole('button', { name: /เริ่มเกม/ }).click()
@@ -70,11 +94,13 @@ test('เล่นเกมต่อเนื่องหลายรูป: ต
   // 5) เฉลยภาพที่ 1 → เห็นข้อความเฉลย
   await page.getByRole('button', { name: /เฉลย/ }).click()
   await expect(page.getByRole('group', { name: 'คำตอบ' })).toHaveText(answers[0], { timeout: 8000 })
+  await expect(page.getByRole('img', { name: /รูปเฉลย/ })).toBeVisible({ timeout: 8000 }) // รูปเฉลยลอยเข้ามา
   await page.waitForTimeout(2500) // ดูพลุ
 
   // 6) ภาพถัดไป (ภาพที่ 2) ต้องไม่ต้องตั้งค่าใหม่
   await page.getByRole('button', { name: /ภาพถัดไป/ }).click()
   await expect(page.getByText(/ภาพที่\s*2\s*\/\s*3/)).toBeVisible()
+  await expect(page.getByRole('img', { name: /รูปเฉลย/ })).toHaveCount(0) // ภาพที่ 2 ไม่มีรูปเฉลย
   await expect(page.getByText('ภาพนี้คืออะไร? ที่ไหน?')).toBeVisible()
   await page.locator('g.piece').nth(6).click()
   await page.locator('g.piece').nth(12).click()

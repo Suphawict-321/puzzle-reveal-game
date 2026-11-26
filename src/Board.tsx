@@ -80,7 +80,12 @@ export default function Board({ puzzle, width, height, revealed, wave, showNumbe
   const stripe = cell / 5
 
   return (
-    <div className="relative" style={{ width, height, transform: 'rotate(-0.5deg)' }}>
+    <div className="relative" style={{
+        width,
+        height,
+        transform: 'rotate(-0.5deg)',
+        transition: 'width 500ms var(--ease-soft), height 500ms var(--ease-soft)',
+      }}>
       <div
         className="absolute inset-0 overflow-hidden rounded-[6px]"
         style={{ boxShadow: `0 0 0 3px ${INK}, 9px 9px 0 3px ${INK}` }}
