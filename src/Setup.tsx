@@ -15,10 +15,11 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AnimatePresence, motion } from 'framer-motion'
-import { GripVertical, ImagePlus, Play, Puzzle as PuzzleIcon, X } from 'lucide-react'
+import { GripVertical, Play, Scissors, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { gridFor } from './jigsaw'
-import { loadDefaultPieces, saveDefaultPieces, type Puzzle, type PuzzleLib } from './store'
+import { PAPERS } from './paper'
+import { DEFAULT_QUESTION, loadDefaultPieces, saveDefaultPieces, type Puzzle, type PuzzleLib } from './store'
 
 interface Props {
   lib: PuzzleLib
@@ -30,7 +31,7 @@ interface Props {
 
 const EASE = [0.22, 1, 0.36, 1] as const
 const Num = ({ children }: { children: React.ReactNode }) => (
-  <span className="font-mono tabular-nums">{children}</span>
+  <span className="font-display tabular-nums">{children}</span>
 )
 
 export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume }: Props) {
@@ -77,14 +78,21 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
 
   return (
     <div className="mx-auto flex min-h-full max-w-3xl flex-col px-6 pb-32 pt-8">
-      <div className="mb-10 flex items-center gap-2 text-fg">
-        <PuzzleIcon size={20} strokeWidth={1.5} className="text-fg" />
-        <span className="text-base font-medium">Puzzle Reveal</span>
+      {/* โลโก้: คำสองคำบนกระดาษคนละสี */}
+      <div className="mb-10 flex items-center gap-2 font-display text-lg">
+        <span className="-rotate-3 rounded-[4px] border-2 border-ink bg-sky px-2.5 py-0.5 shadow-[3px_3px_0_var(--color-ink)]">
+          Puzzle
+        </span>
+        <span className="rotate-2 rounded-[4px] border-2 border-ink bg-pink px-2.5 py-0.5 shadow-[3px_3px_0_var(--color-ink)]">
+          Reveal
+        </span>
       </div>
 
       <header className="mb-8">
-        <h1 className="text-3xl font-medium leading-tight">ตั้งค่าเกม</h1>
-        <p className="mt-2 text-[15px] text-fg2">เปิดจิ๊กซอทีละชิ้น แล้วทายว่าภาพนี้คือที่ไหน</p>
+        <h1 className="font-display text-5xl font-semibold leading-[1.45]">
+          <span className="-rotate-1 box-decoration-clone bg-sun px-3">ตั้งค่าเกม</span>
+        </h1>
+        <p className="mt-3 text-base text-ink2">เปิดจิ๊กซอทีละชิ้น แล้วทายว่าภาพนี้คือที่ไหน</p>
       </header>
 
       {/* ที่วางรูป: ใหญ่เมื่อยังไม่มีรูป เตี้ยลงเมื่อมีรูปแล้ว */}
@@ -100,9 +108,9 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
           addFiles(e.dataTransfer.files)
         }}
         onClick={() => fileRef.current?.click()}
-        className={`cursor-pointer rounded-2xl border border-dashed text-center transition-colors duration-150 ${
+        className={`cursor-pointer rounded-md border-2 border-dashed border-ink text-center transition-colors duration-150 ${
           empty ? 'px-6 py-14' : 'flex items-center justify-center gap-3 px-6 py-4'
-        } ${over ? 'border-accent bg-raised' : 'border-line-strong bg-card hover:bg-raised'}`}
+        } ${over ? 'bg-sun' : 'bg-card hover:bg-sun/40'}`}
       >
         <input
           ref={fileRef}
@@ -115,20 +123,28 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
             e.target.value = ''
           }}
         />
-        <ImagePlus size={empty ? 28 : 18} strokeWidth={1.5} className={`text-fg2 ${empty ? 'mx-auto mb-3' : ''}`} />
+        <span
+          className={`inline-grid place-items-center rounded-full border-2 border-ink bg-tomato shadow-[3px_3px_0_var(--color-ink)] ${
+            empty ? 'mb-4 h-14 w-14' : 'h-9 w-9'
+          }`}
+        >
+          <Scissors size={empty ? 26 : 18} strokeWidth={2} />
+        </span>
         <div>
-          <div className="text-base font-medium">{busy ? 'กำลังเตรียมรูป' : empty ? 'ลากรูปมาวางที่นี่ หรือคลิกเพื่อเลือกรูป' : 'เพิ่มรูป'}</div>
-          {empty && <div className="mt-1 text-sm text-fg3">เลือกได้หลายรูปพร้อมกัน เพิ่มทีหลังได้ตลอด</div>}
+          <div className="font-display text-lg">
+            {busy ? 'กำลังเตรียมรูป' : empty ? 'ลากรูปมาวางที่นี่ หรือคลิกเพื่อเลือกรูป' : 'เพิ่มรูป'}
+          </div>
+          {empty && <div className="mt-1 text-sm text-ink3">เลือกได้หลายรูปพร้อมกัน เพิ่มทีหลังได้ตลอด</div>}
         </div>
       </div>
-      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      {error && <p className="mt-3 text-sm font-medium text-danger">{error}</p>}
 
       {/* ค่าเริ่มต้น */}
-      <div className="surface mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl px-5 py-4">
+      <div className="sheet mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
         <div className="min-w-48 flex-1">
           <div className="mb-2 flex justify-between text-sm">
-            <span className="text-fg2">จำนวนจิ๊กซอเริ่มต้นของรูปที่เพิ่มใหม่</span>
-            <span className="text-fg">
+            <span className="text-ink2">จำนวนจิ๊กซอเริ่มต้นของรูปที่เพิ่มใหม่</span>
+            <span>
               <Num>{defPieces}</Num> ชิ้น
             </span>
           </div>
@@ -149,13 +165,16 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
 
       {/* คิวรูป */}
       <div className="mt-10">
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="text-lg font-medium">
-            คิวรูป <span className="ml-1 font-mono text-sm text-fg3">{items.length}</span>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 font-display text-2xl">
+            คิวรูป
+            <span className="grid h-8 min-w-8 rotate-3 place-items-center rounded-full border-2 border-ink bg-mint px-2 text-base shadow-[2px_2px_0_var(--color-ink)]">
+              {items.length}
+            </span>
           </h2>
           {!empty && (
             <button
-              className="text-sm text-fg3 transition-colors duration-150 hover:text-danger"
+              className="text-sm text-ink3 underline decoration-dotted underline-offset-4 transition-colors duration-150 hover:text-danger"
               onClick={() => confirm('ลบรูปทั้งหมดออกจากคิว?') && lib.clear()}
             >
               ลบทั้งหมด
@@ -164,13 +183,13 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
         </div>
 
         {empty ? (
-          <p className="surface rounded-2xl px-5 py-8 text-center text-sm text-fg3">
-            ยังไม่มีรูป เพิ่มรูปด้านบน แล้วตั้งข้อความเฉลยและจำนวนจิ๊กซอของแต่ละรูป
+          <p className="rounded-md border-2 border-dashed border-ink/40 px-5 py-8 text-center text-sm text-ink3">
+            ยังไม่มีรูป เพิ่มรูปด้านบน แล้วตั้งคำถาม ข้อความเฉลย และจำนวนจิ๊กซอของแต่ละรูป
           </p>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={items.map((p) => p.id)} strategy={verticalListSortingStrategy}>
-              <ul className="space-y-2">
+              <ul className="space-y-4">
                 <AnimatePresence initial={false}>
                   {items.map((p, i) => (
                     <Row key={p.id} p={p} index={i} lib={lib} />
@@ -183,9 +202,9 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
       </div>
 
       {/* แถบเริ่มเกม */}
-      <div className="fixed inset-x-0 bottom-0 border-t border-line bg-deep">
+      <div className="fixed inset-x-0 bottom-0 border-t-2 border-ink bg-card">
         <div className="mx-auto flex h-20 max-w-3xl items-center justify-between gap-4 px-6">
-          <div className="text-sm text-fg3">
+          <div className="text-sm text-ink2">
             {empty ? (
               'ยังไม่มีรูปในคิว'
             ) : (
@@ -206,7 +225,7 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
               onClick={onStart}
             >
               {hasProgress ? 'เริ่มใหม่ตั้งแต่ภาพแรก' : 'เริ่มเกม'}
-              {!hasProgress && <Play size={16} strokeWidth={1.5} />}
+              {!hasProgress && <Play size={16} strokeWidth={2} fill="currentColor" />}
             </button>
           </div>
         </div>
@@ -218,6 +237,7 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
 function Row({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id })
   const { cols, rows } = gridFor(p.pieces, p.w / p.h)
+  const tilt = [-2, 1.5, -1, 2][index % 4]
 
   return (
     <motion.li
@@ -228,36 +248,57 @@ function Row({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
       transition={{ duration: 0.3, ease: EASE }}
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition, zIndex: isDragging ? 10 : undefined }}
-      className={`flex items-center gap-3 rounded-2xl border p-2 pr-3 ${
-        isDragging
-          ? 'border-line-strong bg-raised shadow-[0_12px_32px_-8px_rgb(0_0_0/0.6)]'
-          : 'border-line bg-card'
-      }`}
+      className={`sheet flex items-center gap-3 p-3 pr-3 ${isDragging ? 'shadow-hard-lg' : ''}`}
     >
       <button
         {...attributes}
         {...listeners}
         aria-label="ลากเพื่อเรียงลำดับ"
-        className="grid h-10 w-6 shrink-0 cursor-grab touch-none place-items-center text-fg3 transition-colors duration-150 hover:text-fg active:cursor-grabbing"
+        className="grid h-10 w-6 shrink-0 cursor-grab touch-none place-items-center text-ink3 transition-colors duration-150 hover:text-ink active:cursor-grabbing"
       >
-        <GripVertical size={16} strokeWidth={1.5} />
+        <GripVertical size={18} strokeWidth={2} />
       </button>
 
-      <div className="relative shrink-0">
-        <img src={p.url} alt="" className="h-20 w-28 rounded-lg object-cover" />
-        <span className="absolute left-1.5 top-1.5 grid h-5 min-w-5 place-items-center rounded bg-page/85 px-1 font-mono text-xs tabular-nums text-fg">
+      {/* รูปแบบโพลารอยด์ แปะเทป เอียงเล็กน้อย */}
+      <div
+        className="relative shrink-0 border-2 border-ink bg-white p-1 pb-3 shadow-[2px_2px_0_var(--color-ink)]"
+        style={{ transform: `rotate(${tilt}deg)` }}
+      >
+        <img src={p.url} alt="" className="h-[72px] w-[104px] object-cover" />
+        <span className="tape -top-2 left-1/2 h-4 w-12 -translate-x-1/2 rotate-2" />
+        <span
+          className="absolute -left-3 -top-3 grid h-7 min-w-7 place-items-center rounded-full border-2 border-ink px-1 font-display text-sm tabular-nums"
+          style={{ background: PAPERS[index % PAPERS.length] }}
+        >
           {index + 1}
         </span>
       </div>
 
       <div className="min-w-0 flex-1 space-y-2">
-        <input
-          value={p.answer}
-          onChange={(e) => lib.update(p.id, { answer: e.target.value })}
-          placeholder="ข้อความเฉลย เช่น วัดอรุณ กรุงเทพ"
-          aria-label={`ข้อความเฉลยภาพที่ ${index + 1}`}
-          className="h-10 w-full rounded-lg border border-line-strong bg-page px-3 text-base outline-none transition-colors duration-150 placeholder:text-fg3 focus:border-accent"
-        />
+        <div className="relative">
+          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 -rotate-3 rounded-[3px] border-2 border-ink bg-sky px-1.5 font-display text-xs leading-5">
+            ถาม
+          </span>
+          <input
+            value={p.question}
+            onChange={(e) => lib.update(p.id, { question: e.target.value })}
+            placeholder={DEFAULT_QUESTION}
+            aria-label={`คำถามภาพที่ ${index + 1}`}
+            className="h-10 w-full rounded-[6px] border-2 border-ink bg-white pl-14 pr-3 text-base placeholder:text-ink3 focus:bg-sun/25"
+          />
+        </div>
+        <div className="relative">
+          <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 rotate-2 rounded-[3px] border-2 border-ink bg-mint px-1.5 font-display text-xs leading-5">
+            ตอบ
+          </span>
+          <input
+            value={p.answer}
+            onChange={(e) => lib.update(p.id, { answer: e.target.value })}
+            placeholder="ข้อความเฉลย เช่น วัดอรุณ กรุงเทพ"
+            aria-label={`ข้อความเฉลยภาพที่ ${index + 1}`}
+            className="h-10 w-full rounded-[6px] border-2 border-ink bg-white pl-14 pr-3 text-base placeholder:text-ink3 focus:bg-sun/25"
+          />
+        </div>
         <div className="flex items-center gap-3">
           <input
             type="range"
@@ -268,9 +309,9 @@ function Row({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
             className="min-w-0 flex-1"
             aria-label={`จำนวนจิ๊กซอภาพที่ ${index + 1}`}
           />
-          <span className="w-32 shrink-0 text-right text-sm text-fg3">
+          <span className="w-32 shrink-0 text-right text-sm text-ink2">
             <Num>
-              {cols}×{rows} = <span className="text-fg">{cols * rows}</span>
+              {cols}×{rows} = <span className="text-ink">{cols * rows}</span>
             </Num>{' '}
             ชิ้น
           </span>
@@ -280,9 +321,9 @@ function Row({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLib }) {
       <button
         onClick={() => lib.remove(p.id)}
         aria-label={`ลบภาพที่ ${index + 1}`}
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg3 transition-colors duration-150 hover:bg-raised hover:text-danger"
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] text-ink3 transition-colors duration-150 hover:bg-tomato/25 hover:text-danger"
       >
-        <X size={16} strokeWidth={1.5} />
+        <X size={18} strokeWidth={2} />
       </button>
     </motion.li>
   )

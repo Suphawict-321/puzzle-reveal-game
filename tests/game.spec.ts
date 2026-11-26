@@ -47,13 +47,17 @@ test('เล่นเกมต่อเนื่องหลายรูป: ต
 
   // 2) ตั้งชื่อเฉลย + จำนวนจิ๊กซอของรูปแรก
   const answers = ['ชายหาดพัทยา', 'วัดอรุณ กรุงเทพ', 'ป่าเขาใหญ่']
-  for (let i = 0; i < 3; i++) await rows.nth(i).locator('input[type=text], input:not([type])').fill(answers[i])
+  for (let i = 0; i < 3; i++) await page.getByLabel(`ข้อความเฉลยภาพที่ ${i + 1}`).fill(answers[i])
+  // ภาพที่ 1 ตั้งคำถามเอง ส่วนภาพที่ 2-3 เว้นว่างไว้ให้ใช้คำถามเริ่มต้น
+  const customQ = 'ชายหาดนี้อยู่จังหวัดอะไร?'
+  await page.getByLabel('คำถามภาพที่ 1').fill(customQ)
   await rows.nth(0).locator('input[type=range]').fill('48')
   await expect(rows.nth(0)).toContainText('ชิ้น')
 
   // 3) เริ่มเกม
   await page.getByRole('button', { name: /เริ่มเกม/ }).click()
-  await expect(page.getByText('ภาพนี้คืออะไร? ที่ไหน?')).toBeVisible()
+  await expect(page.getByText(customQ)).toBeVisible()
+  await expect(page.getByText('ภาพนี้คืออะไร? ที่ไหน?')).toHaveCount(0)
   await expect(page.getByText(/ภาพที่\s*1\s*\/\s*3/)).toBeVisible()
 
   // 4) คลิกเปิดจิ๊กซอ 3 ชิ้นในภาพที่ 1
@@ -65,7 +69,7 @@ test('เล่นเกมต่อเนื่องหลายรูป: ต
 
   // 5) เฉลยภาพที่ 1 → เห็นข้อความเฉลย
   await page.getByRole('button', { name: /เฉลย/ }).click()
-  await expect(page.getByText(answers[0], { exact: true })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('group', { name: 'คำตอบ' })).toHaveText(answers[0], { timeout: 8000 })
   await page.waitForTimeout(2500) // ดูพลุ
 
   // 6) ภาพถัดไป (ภาพที่ 2) ต้องไม่ต้องตั้งค่าใหม่
@@ -75,14 +79,14 @@ test('เล่นเกมต่อเนื่องหลายรูป: ต
   await page.locator('g.piece').nth(6).click()
   await page.locator('g.piece').nth(12).click()
   await page.keyboard.press('Space') // คีย์ลัดเฉลย
-  await expect(page.getByText(answers[1], { exact: true })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('group', { name: 'คำตอบ' })).toHaveText(answers[1], { timeout: 8000 })
   await page.waitForTimeout(1500)
 
   // 7) ภาพที่ 3 แล้วจบเกม
   await page.keyboard.press('Space')
   await expect(page.getByText(/ภาพที่\s*3\s*\/\s*3/)).toBeVisible()
   await page.keyboard.press('Space')
-  await expect(page.getByText(answers[2], { exact: true })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('group', { name: 'คำตอบ' })).toHaveText(answers[2], { timeout: 8000 })
   await expect(page.getByRole('button', { name: /จบเกม/ })).toBeVisible()
   await page.waitForTimeout(1500)
 

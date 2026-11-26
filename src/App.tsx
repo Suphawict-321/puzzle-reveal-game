@@ -1,3 +1,4 @@
+import { MotionConfig } from 'framer-motion'
 import { useState } from 'react'
 import Play from './Play'
 import Setup from './Setup'
@@ -9,7 +10,7 @@ export default function App() {
   const [startIndex, setStartIndex] = useState(0)
   const [progressTick, setProgressTick] = useState(0)
 
-  if (!lib.ready) return <div className="grid h-full place-items-center text-violet-200/60">กำลังโหลด…</div>
+  if (!lib.ready) return <div className="grid h-full place-items-center font-display text-xl text-ink2">กำลังโหลด…</div>
 
   const hasProgress = (() => {
     void progressTick
@@ -29,16 +30,20 @@ export default function App() {
     setMode('play')
   }
 
-  return mode === 'setup' ? (
-    <Setup lib={lib} hasProgress={hasProgress} resumeIndex={loadIndex()} onStart={startFresh} onResume={resume} />
-  ) : (
-    <Play
-      puzzles={lib.items}
-      startIndex={startIndex}
-      onExit={() => {
-        setProgressTick((t) => t + 1)
-        setMode('setup')
-      }}
-    />
+  return (
+    <MotionConfig reducedMotion="user">
+      {mode === 'setup' ? (
+        <Setup lib={lib} hasProgress={hasProgress} resumeIndex={loadIndex()} onStart={startFresh} onResume={resume} />
+      ) : (
+        <Play
+          puzzles={lib.items}
+          startIndex={startIndex}
+          onExit={() => {
+            setProgressTick((t) => t + 1)
+            setMode('setup')
+          }}
+        />
+      )}
+    </MotionConfig>
   )
 }

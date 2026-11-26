@@ -5,6 +5,8 @@ import { processImage } from './image'
 
 export interface PuzzleRecord {
   id: string
+  /** คำถามที่แสดงตอนทาย (ว่าง = ใช้ DEFAULT_QUESTION) */
+  question: string
   answer: string
   pieces: number
   blob: Blob
@@ -16,6 +18,7 @@ export interface Puzzle extends PuzzleRecord {
 }
 
 const KEY = 'puzzles'
+export const DEFAULT_QUESTION = 'ภาพนี้คืออะไร? ที่ไหน?'
 
 export function usePuzzles() {
   const [items, setItems] = useState<Puzzle[]>([])
@@ -25,7 +28,7 @@ export function usePuzzles() {
   useEffect(() => {
     get<PuzzleRecord[]>(KEY)
       .then((recs) => {
-        setItems((recs ?? []).map((r) => ({ ...r, url: URL.createObjectURL(r.blob) })))
+        setItems((recs ?? []).map((r) => ({ ...r, question: r.question ?? '', url: URL.createObjectURL(r.blob) })))
       })
       .catch(() => {})
       .finally(() => {
@@ -50,6 +53,7 @@ export function usePuzzles() {
         const { blob, w, h } = await processImage(f)
         const p: Puzzle = {
           id: crypto.randomUUID(),
+          question: '',
           answer: f.name.replace(/\.[^.]+$/, ''),
           pieces: defaultPieces,
           blob,
@@ -65,7 +69,7 @@ export function usePuzzles() {
     return failed
   }, [])
 
-  const update = useCallback((id: string, patch: Partial<Pick<Puzzle, 'answer' | 'pieces'>>) => {
+  const update = useCallback((id: string, patch: Partial<Pick<Puzzle, 'question' | 'answer' | 'pieces'>>) => {
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))
   }, [])
 

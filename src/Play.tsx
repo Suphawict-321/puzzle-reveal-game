@@ -1,10 +1,11 @@
 import confetti from 'canvas-confetti'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Eye, Flag, Hash, Maximize, RotateCcw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import Board, { useFit } from './Board'
 import { gridFor } from './jigsaw'
-import { loadProgress, saveIndex, saveProgress, type Progress, type Puzzle } from './store'
+import { PAPERS } from './paper'
+import { DEFAULT_QUESTION, loadProgress, saveIndex, saveProgress, type Progress, type Puzzle } from './store'
 
 interface Props {
   puzzles: Puzzle[]
@@ -14,15 +15,17 @@ interface Props {
 
 const EASE = [0.22, 1, 0.36, 1] as const
 const Num = ({ children }: { children: React.ReactNode }) => (
-  <span className="font-mono tabular-nums">{children}</span>
+  <span className="font-display tabular-nums">{children}</span>
 )
 
 function celebrate() {
   const end = Date.now() + 900
-  const colors = ['#f0b44c', '#ffd98a', '#ededed', '#a1a1a6']
+  const colors = [...PAPERS]
+  // เศษกระดาษสี่เหลี่ยมสีสด ไม่ใช่พลุวิบวับ
+  const base = { colors, shapes: ['square' as const], scalar: 1.3, ticks: 220, gravity: 0.9 }
   const frame = () => {
-    confetti({ particleCount: 6, angle: 60, spread: 65, origin: { x: 0, y: 0.75 }, colors })
-    confetti({ particleCount: 6, angle: 120, spread: 65, origin: { x: 1, y: 0.75 }, colors })
+    confetti({ ...base, particleCount: 6, angle: 60, spread: 65, origin: { x: 0, y: 0.75 } })
+    confetti({ ...base, particleCount: 6, angle: 120, spread: 65, origin: { x: 1, y: 0.75 } })
     if (Date.now() < end) requestAnimationFrame(frame)
   }
   frame()
@@ -111,44 +114,48 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
 
   const doneCount = puzzles.filter((q) => prog[q.id]?.done).length
 
+  const question = p.question?.trim() || DEFAULT_QUESTION
+  const qSize = question.length > 70 ? 'text-xl sm:text-2xl' : question.length > 36 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
+  const answerWords = (p.answer || '—').split(/\s+/).filter(Boolean)
+
   return (
     <div className="flex h-full flex-col px-6 pb-4 pt-4 sm:px-8">
       {/* แถบบน */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <div>
           <button className="btn btn-ghost h-10 gap-2 px-3 text-sm" onClick={onExit}>
-            <ArrowLeft size={16} strokeWidth={1.5} />
+            <ArrowLeft size={16} strokeWidth={2} />
             ตั้งค่า
           </button>
         </div>
-        <div className="text-base text-fg2">
-          ภาพที่ <span className="font-mono text-lg tabular-nums text-fg">{idx + 1}</span> /{' '}
+        <div className="sheet -rotate-1 px-4 py-1 text-base text-ink2">
+          ภาพที่ <span className="font-display text-xl tabular-nums text-ink">{idx + 1}</span> /{' '}
           <Num>{puzzles.length}</Num>
         </div>
         <div className="flex justify-end gap-2">
           <button
-            className={`btn btn-ghost h-10 w-10 ${showNumbers ? 'text-fg' : 'text-fg3'}`}
+            className={`btn h-10 w-10 ${showNumbers ? 'bg-sun' : 'btn-ghost'}`}
             onClick={() => setShowNumbers((v) => !v)}
             aria-pressed={showNumbers}
             title="แสดง/ซ่อนเลขชิ้น (N)"
             aria-label="แสดงหรือซ่อนเลขชิ้น"
           >
-            <Hash size={16} strokeWidth={1.5} />
+            <Hash size={16} strokeWidth={2} />
           </button>
           <button className="btn btn-ghost h-10 w-10" onClick={toggleFullscreen} title="เต็มจอ (F)" aria-label="เต็มจอ">
-            <Maximize size={16} strokeWidth={1.5} />
+            <Maximize size={16} strokeWidth={2} />
           </button>
         </div>
       </div>
 
       {/* กระดาน */}
-      <div ref={ref} className="my-4 flex min-h-0 flex-1 items-center justify-center">
+      <div ref={ref} className="my-6 flex min-h-0 flex-1 items-center justify-center">
         {size.w > 0 && (
           <AnimatePresence mode="wait">
             <motion.div
               key={p.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ opacity: 0, y: 12, rotate: -1.5 }}
+              animate={{ opacity: 1, y: 0, rotate: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3, ease: EASE }}
             >
@@ -167,19 +174,30 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
       </div>
 
       {/* คำถาม / คำตอบ */}
-      <div className="flex h-32 flex-col items-center justify-center text-center">
+      <div className="flex h-36 flex-col items-center justify-center text-center">
         <AnimatePresence mode="wait">
           {entry.done ? (
             <motion.div
               key={p.id + 'a'}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, ease: EASE, delay: 0.5 }}
+              className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2"
+              role="group"
+              aria-label="คำตอบ"
             >
-              <div className="text-sm text-fg3">คำตอบ</div>
-              <div className="mt-1 text-4xl font-medium leading-tight tracking-tight text-fg sm:text-6xl">
-                {p.answer || '—'}
-              </div>
+              {/* ตัดเป็นแผ่นทีละคำ (ไม่ตัดทีละตัวอักษร เพราะสระ/วรรณยุกต์ไทยจะแตก) */}
+              {answerWords.map((w, i) => (
+                <Fragment key={i}>
+                  {i > 0 && ' '}
+                  <motion.span
+                    initial={{ opacity: 0, scale: 1.7, rotate: i % 2 ? 8 : -8, y: -30 }}
+                    animate={{ opacity: 1, scale: 1, rotate: i % 2 ? 1.5 : -2, y: 0 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 20, delay: 0.5 + i * 0.18 }}
+                    className="inline-block rounded-[6px] border-[3px] border-ink px-4 py-0.5 font-display text-4xl font-semibold leading-[1.5] shadow-[5px_5px_0_var(--color-ink)] sm:text-5xl"
+                    style={{ background: PAPERS[(i * 2 + (p.answer.length % 5)) % PAPERS.length] }}
+                  >
+                    {w}
+                  </motion.span>
+                </Fragment>
+              ))}
             </motion.div>
           ) : (
             <motion.div
@@ -189,8 +207,8 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: EASE }}
             >
-              <div className="text-3xl font-medium sm:text-4xl">ภาพนี้คืออะไร? ที่ไหน?</div>
-              <div className="mt-2 text-sm text-fg3">
+              <div className={`mx-auto max-w-4xl text-balance font-display font-medium leading-snug ${qSize}`}>{question}</div>
+              <div className="mt-2 inline-block rotate-1 rounded-[4px] border-2 border-ink bg-sun px-3 py-0.5 text-sm font-medium">
                 เปิดแล้ว <Num>{revealed.size}</Num> / <Num>{total}</Num> ชิ้น
               </div>
             </motion.div>
@@ -201,37 +219,37 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
       {/* ปุ่มควบคุม */}
       <div className="flex items-center justify-center gap-3">
         <button className="btn btn-ghost h-11 w-11" disabled={idx === 0} onClick={() => go(idx - 1)} aria-label="ย้อนไปภาพก่อน">
-          <ChevronLeft size={18} strokeWidth={1.5} />
+          <ChevronLeft size={20} strokeWidth={2} />
         </button>
         <button className="btn btn-ghost h-11 px-4 text-sm" onClick={resetCurrent} disabled={!revealed.size}>
-          <RotateCcw size={16} strokeWidth={1.5} />
+          <RotateCcw size={16} strokeWidth={2} />
           ปิดใหม่
         </button>
-        <button className="btn btn-primary h-12 min-w-44 px-6 text-lg" onClick={primary}>
+        <button className="btn btn-primary h-14 min-w-48 px-7 text-xl" onClick={primary}>
           {!entry.done ? (
             <>
-              <Eye size={18} strokeWidth={1.5} />
+              <Eye size={20} strokeWidth={2} />
               เฉลย
             </>
           ) : isLast ? (
             <>
-              <Flag size={18} strokeWidth={1.5} />
+              <Flag size={20} strokeWidth={2} />
               จบเกม
             </>
           ) : (
             <>
               ภาพถัดไป
-              <ArrowRight size={18} strokeWidth={1.5} />
+              <ArrowRight size={20} strokeWidth={2} />
             </>
           )}
         </button>
         <button className="btn btn-ghost h-11 w-11" disabled={isLast} onClick={() => go(idx + 1)} aria-label="ข้ามไปภาพต่อไป">
-          <ChevronRight size={18} strokeWidth={1.5} />
+          <ChevronRight size={20} strokeWidth={2} />
         </button>
       </div>
 
       {/* ท้ายจอ: ความคืบหน้า + คีย์ลัด ในแถวเดียว */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-3 text-[13px] text-fg3">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t-2 border-dashed border-ink/30 pt-3 text-[13px] text-ink2">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             {puzzles.map((q, i) => (
@@ -240,9 +258,10 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
                 onClick={() => go(i)}
                 aria-label={`ภาพที่ ${i + 1}`}
                 aria-current={i === idx}
-                className={`h-2.5 w-2.5 rounded-full transition-colors duration-150 ${
-                  i === idx ? 'bg-accent' : prog[q.id]?.done ? 'bg-fg2' : 'bg-line-strong hover:bg-fg3'
+                className={`h-4 w-4 rounded-[3px] border-2 border-ink transition-transform duration-150 hover:-translate-y-0.5 ${
+                  i === idx ? 'bg-tomato' : prog[q.id]?.done ? 'bg-mint' : 'bg-card'
                 }`}
+                style={{ transform: i === idx ? 'rotate(8deg) scale(1.2)' : undefined }}
               />
             ))}
           </div>
