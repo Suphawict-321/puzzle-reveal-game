@@ -128,7 +128,7 @@ export default function Board({ puzzle, width, height, revealed, wave, showNumbe
                 transition={{ duration: open ? 0.65 : 0.25, delay: open && wave ? dist * 0.9 : 0, ease: EASE }}
                 onClick={() => onReveal(p.index)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
+                  if (!open && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault()
                     onReveal(p.index)
                   }

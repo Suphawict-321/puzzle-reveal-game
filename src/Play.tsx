@@ -103,8 +103,9 @@ export default function Play({ puzzles, startIndex, onExit }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // ชิ้นจิ๊กซอที่โฟกัสอยู่จัดการ Enter/Space ของตัวเอง
-      if ((e.target as Element | null)?.closest?.('.piece')) return
+      // ชิ้นจิ๊กซอจัดการ Enter/Space ของตัวเองและเรียก preventDefault ไว้ (เช็กคลาสอย่างเดียวไม่พอ
+      // เพราะ React ลบคลาส .piece ไปแล้วก่อนถึง listener นี้) และไม่ทำซ้ำตอนกดปุ่มค้าง
+      if (e.defaultPrevented || e.repeat || (e.target as Element | null)?.closest?.('.piece')) return
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault()
         primary()

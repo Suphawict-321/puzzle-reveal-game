@@ -25,38 +25,106 @@ export interface Puzzle extends PuzzleRecord {
 const KEY = 'puzzles'
 export const DEFAULT_QUESTION = 'ภาพนี้คืออะไร? ที่ไหน?'
 
+// crypto.randomUUID มีเฉพาะ secure context (https/localhost) เปิดผ่าน IP ในวง LAN จะไม่มี
+const newId = () =>
+  typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+const persist = (items: Puzzle[]) =>
+  set(
+    KEY,
+    items.map(({ url: _url, answerUrl: _answerUrl, ...rec }) => rec),
+  ).catch(() => {})
+
+/*
+ * IndexedDB เขียนแบบ async และโดนตัดทิ้งถ้าแท็บรีโหลด/ปิดระหว่างเขียน ตอนซ่อนหรือปิดแท็บจึงจดลำดับและ
+ * ข้อความ (ไม่รวมรูป) ลง localStorage แบบ sync ไว้ด้วย แล้วรวมกลับตอนโหลด สแนปช็อตนี้ใหม่กว่า IndexedDB เสมอ
+ * เพราะถูกลบทิ้งทุกครั้งที่เริ่มบันทึกรอบปกติ
+ */
+const SNAP_KEY = 'jp-unsaved'
+type Snap = Pick<PuzzleRecord, 'id' | 'question' | 'answer' | 'pieces'>[]
+
+function writeSnap(items: Puzzle[]) {
+  try {
+    const snap: Snap = items.map(({ id, question, answer, pieces }) => ({ id, question, answer, pieces }))
+    localStorage.setItem(SNAP_KEY, JSON.stringify(snap))
+  } catch {
+    /* ignore */
+  }
+}
+function dropSnap() {
+  try {
+    localStorage.removeItem(SNAP_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+function applySnap(recs: PuzzleRecord[]): PuzzleRecord[] {
+  let snap: Snap | null = null
+  try {
+    snap = JSON.parse(localStorage.getItem(SNAP_KEY) ?? 'null')
+  } catch {
+    /* ignore */
+  }
+  if (!snap) return recs
+  const byId = new Map(recs.map((r) => [r.id, r]))
+  // รูปที่ไม่อยู่ในสแนปช็อตคือรูปที่ถูกลบไปก่อนปิดแท็บ รูปที่ไม่มีใน IndexedDB คือรูปที่ยังบันทึกไม่ทัน
+  return snap.flatMap((s) => {
+    const r = byId.get(s.id)
+    return r ? [{ ...r, question: s.question, answer: s.answer, pieces: s.pieces }] : []
+  })
+}
+
 export function usePuzzles() {
   const [items, setItems] = useState<Puzzle[]>([])
   const [ready, setReady] = useState(false)
+  // true เฉพาะเมื่ออ่านข้อมูลเดิมสำเร็จ ถ้าอ่านพังห้ามบันทึก ไม่งั้นลิสต์ว่างจะทับคลังรูปเดิม
   const loaded = useRef(false)
+  const latest = useRef(items)
 
   useEffect(() => {
     get<PuzzleRecord[]>(KEY)
       .then((recs) => {
         setItems(
-          (recs ?? []).map((r) => ({
+          applySnap(recs ?? []).map((r) => ({
             ...r,
             question: r.question ?? '',
             url: URL.createObjectURL(r.blob),
             answerUrl: r.answerBlob ? URL.createObjectURL(r.answerBlob) : undefined,
           })),
         )
+        loaded.current = true
       })
       .catch(() => {})
-      .finally(() => {
-        loaded.current = true
-        setReady(true)
-      })
+      .finally(() => setReady(true))
   }, [])
 
-  // บันทึกลง IndexedDB ทุกครั้งที่เปลี่ยนแปลง
+  // บันทึกลง IndexedDB ทุกครั้งที่เปลี่ยนแปลง (หน่วง 250ms)
   useEffect(() => {
+    latest.current = items
     if (!loaded.current) return
     const t = setTimeout(() => {
-      set(KEY, items.map(({ url: _url, answerUrl: _answerUrl, ...rec }) => rec)).catch(() => {})
+      dropSnap()
+      persist(items)
     }, 250)
     return () => clearTimeout(t)
   }, [items])
+
+  useEffect(() => {
+    const flush = () => {
+      if (!loaded.current) return
+      writeSnap(latest.current)
+      persist(latest.current)
+    }
+    const onHide = () => document.visibilityState === 'hidden' && flush()
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onHide)
+    }
+  }, [])
 
   const add = useCallback(async (files: File[], defaultPieces: number) => {
     let failed = 0
@@ -64,7 +132,7 @@ export function usePuzzles() {
       try {
         const { blob, w, h } = await processImage(f)
         const p: Puzzle = {
-          id: crypto.randomUUID(),
+          id: newId(),
           question: '',
           answer: f.name.replace(/\.[^.]+$/, ''),
           pieces: defaultPieces,
