@@ -1,7 +1,7 @@
 import { get, set } from 'idb-keyval'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { arrayMove } from '@dnd-kit/sortable'
-import { processImage } from './image'
+import { isHeic, processImage } from './image'
 
 export interface PuzzleRecord {
   id: string
@@ -31,11 +31,29 @@ const newId = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 
-const persist = (items: Puzzle[]) =>
+/** ผลการเพิ่มรูป: ชื่อไฟล์ที่ไม่สำเร็จ แยกไฟล์ HEIC (เบราว์เซอร์ส่วนใหญ่ถอดรหัสไม่ได้) ออกมา */
+export interface AddResult {
+  heic: string[]
+  failed: string[]
+}
+
+/** สาเหตุที่บันทึกลงเครื่องไม่ได้ ใช้แสดงเตือนผู้ใช้ */
+export type StorageIssue = 'unavailable' | 'quota' | null
+
+const issueOf = (e: unknown): StorageIssue =>
+  e instanceof DOMException && e.name === 'QuotaExceededError' ? 'quota' : 'unavailable'
+
+const persist = (items: Puzzle[], onResult: (issue: StorageIssue) => void) =>
   set(
     KEY,
     items.map(({ url: _url, answerUrl: _answerUrl, ...rec }) => rec),
-  ).catch(() => {})
+  ).then(
+    () => onResult(null),
+    (e) => {
+      console.error('[puzzle] save to IndexedDB failed', e)
+      onResult(issueOf(e))
+    },
+  )
 
 /*
  * IndexedDB เขียนแบบ async และโดนตัดทิ้งถ้าแท็บรีโหลด/ปิดระหว่างเขียน ตอนซ่อนหรือปิดแท็บจึงจดลำดับและ
@@ -79,6 +97,7 @@ function applySnap(recs: PuzzleRecord[]): PuzzleRecord[] {
 export function usePuzzles() {
   const [items, setItems] = useState<Puzzle[]>([])
   const [ready, setReady] = useState(false)
+  const [storageIssue, setStorageIssue] = useState<StorageIssue>(null)
   // true เฉพาะเมื่ออ่านข้อมูลเดิมสำเร็จ ถ้าอ่านพังห้ามบันทึก ไม่งั้นลิสต์ว่างจะทับคลังรูปเดิม
   const loaded = useRef(false)
   const latest = useRef(items)
@@ -96,7 +115,10 @@ export function usePuzzles() {
         )
         loaded.current = true
       })
-      .catch(() => {})
+      .catch((e) => {
+        console.error('[puzzle] load from IndexedDB failed', e)
+        setStorageIssue('unavailable')
+      })
       .finally(() => setReady(true))
   }, [])
 
@@ -106,7 +128,7 @@ export function usePuzzles() {
     if (!loaded.current) return
     const t = setTimeout(() => {
       dropSnap()
-      persist(items)
+      persist(items, setStorageIssue)
     }, 250)
     return () => clearTimeout(t)
   }, [items])
@@ -115,7 +137,7 @@ export function usePuzzles() {
     const flush = () => {
       if (!loaded.current) return
       writeSnap(latest.current)
-      persist(latest.current)
+      persist(latest.current, () => {})
     }
     const onHide = () => document.visibilityState === 'hidden' && flush()
     window.addEventListener('pagehide', flush)
@@ -126,8 +148,8 @@ export function usePuzzles() {
     }
   }, [])
 
-  const add = useCallback(async (files: File[], defaultPieces: number) => {
-    let failed = 0
+  const add = useCallback(async (files: File[], defaultPieces: number): Promise<AddResult> => {
+    const res: AddResult = { heic: [], failed: [] }
     for (const f of files) {
       try {
         const { blob, w, h } = await processImage(f)
@@ -142,11 +164,12 @@ export function usePuzzles() {
           url: URL.createObjectURL(blob),
         }
         setItems((prev) => [...prev, p])
-      } catch {
-        failed++
+      } catch (e) {
+        console.error(`[puzzle] add image failed: ${f.name} (type="${f.type}", ${f.size} bytes)`, e)
+        ;(isHeic(f) ? res.heic : res.failed).push(f.name)
       }
     }
-    return failed
+    return res
   }, [])
 
   const update = useCallback((id: string, patch: Partial<Pick<Puzzle, 'question' | 'answer' | 'pieces'>>) => {
@@ -165,7 +188,8 @@ export function usePuzzles() {
         }),
       )
       return true
-    } catch {
+    } catch (e) {
+      console.error(`[puzzle] answer image failed: ${file.name} (type="${file.type}", ${file.size} bytes)`, e)
       return false
     }
   }, [])
@@ -219,7 +243,7 @@ export function usePuzzles() {
     })
   }, [])
 
-  return { items, ready, add, update, setAnswerImage, clearAnswerImage, remove, move, reorder, setAllPieces, clear }
+  return { items, ready, storageIssue, add, update, setAnswerImage, clearAnswerImage, remove, move, reorder, setAllPieces, clear }
 }
 export type PuzzleLib = ReturnType<typeof usePuzzles>
 

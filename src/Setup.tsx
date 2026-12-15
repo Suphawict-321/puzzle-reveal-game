@@ -16,7 +16,9 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { AnimatePresence, motion } from 'framer-motion'
 import { GripVertical, ImagePlus, Play, Scissors, Shuffle, Undo2, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { PROBLEMS, alertAddResult, alertProblem } from './alert'
+import { IMAGE_ACCEPT, isHeic, isImageFile } from './image'
 import { gridFor } from './jigsaw'
 import { PAPERS } from './paper'
 import { DEFAULT_QUESTION, loadDefaultPieces, saveDefaultPieces, type Puzzle, type PuzzleLib } from './store'
@@ -50,7 +52,13 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
   const [defPieces, setDefPieces] = useState(loadDefaultPieces)
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
-  const [error, setError] = useState('')
+
+  // บันทึกลงเครื่องไม่ได้: เด้งเตือนครั้งเดียวต่อสาเหตุ ส่วนแถบเตือนด้านล่างค้างไว้จนกว่าจะบันทึกได้
+  const warned = useRef<string | null>(null)
+  useEffect(() => {
+    if (lib.storageIssue && warned.current !== lib.storageIssue) alertProblem(PROBLEMS.storage(lib.storageIssue), 'warning')
+    warned.current = lib.storageIssue
+  }, [lib.storageIssue])
   // เก็บลำดับก่อน/หลังสุ่มไว้ย้อนกลับ ปุ่มย้อนใช้ได้เฉพาะตอนที่คิวยังเรียงตามผลสุ่มอยู่เท่านั้น
   const [shuffle, setShuffle] = useState<{ before: string[]; after: string[] } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -66,13 +74,22 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
   }, 0)
 
   const addFiles = async (list: FileList | File[] | null) => {
-    const files = Array.from(list ?? []).filter((f) => f.type.startsWith('image/'))
-    if (!files.length) return
-    setBusy(true)
-    setError('')
-    const failed = await lib.add(files, defPieces)
-    if (failed) setError(`เพิ่มรูปไม่สำเร็จ ${failed} ไฟล์ (รองรับ JPG, PNG, WebP)`)
-    setBusy(false)
+    const all = Array.from(list ?? [])
+    const files = all.filter(isImageFile)
+    const skipped = all.filter((f) => !isImageFile(f)).map((f) => f.name)
+    if (!all.length) return
+    let res = { heic: [] as string[], failed: [] as string[] }
+    if (files.length) {
+      setBusy(true)
+      res = await lib.add(files, defPieces)
+      setBusy(false)
+    }
+    const problems = [
+      ...(skipped.length ? [PROBLEMS.notImage(skipped)] : []),
+      ...(res.heic.length ? [PROBLEMS.heic(res.heic)] : []),
+      ...(res.failed.length ? [PROBLEMS.broken(res.failed)] : []),
+    ]
+    alertAddResult(files.length - res.heic.length - res.failed.length, all.length, problems)
   }
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -141,7 +158,7 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept={IMAGE_ACCEPT}
           multiple
           hidden
           onChange={(e) => {
@@ -163,7 +180,14 @@ export default function Setup({ lib, hasProgress, resumeIndex, onStart, onResume
           {empty && <div className="mt-1 text-sm text-ink3">เลือกได้หลายรูปพร้อมกัน เพิ่มทีหลังได้ตลอด</div>}
         </div>
       </div>
-      {error && <p className="mt-3 text-sm font-medium text-danger">{error}</p>}
+      {lib.storageIssue && (
+        <p role="alert" className="mt-3 rounded-md border-2 border-danger bg-card px-3 py-2 text-sm font-medium text-danger">
+          {PROBLEMS.storage(lib.storageIssue).title}: {PROBLEMS.storage(lib.storageIssue).detail}{' '}
+          <button className="underline" onClick={() => alertProblem(PROBLEMS.storage(lib.storageIssue!), 'warning')}>
+            ดูวิธีแก้
+          </button>
+        </p>
+      )}
 
       {/* ค่าเริ่มต้น */}
       <div className="sheet mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
@@ -381,11 +405,14 @@ function AnswerSlot({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLi
   const [over, setOver] = useState(false)
 
   const pick = async (f?: File | null) => {
-    if (!f || !f.type.startsWith('image/')) return
+    if (!f) return
+    if (!isImageFile(f)) return void alertProblem(PROBLEMS.notImage([f.name]))
     setBusy(true)
     setFailed(false)
-    setFailed(!(await lib.setAnswerImage(p.id, f)))
+    const ok = await lib.setAnswerImage(p.id, f)
+    setFailed(!ok)
     setBusy(false)
+    if (!ok) alertProblem(isHeic(f) ? PROBLEMS.heic([f.name]) : PROBLEMS.broken([f.name]))
   }
 
   return (
@@ -393,7 +420,7 @@ function AnswerSlot({ p, index, lib }: { p: Puzzle; index: number; lib: PuzzleLi
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
+        accept={IMAGE_ACCEPT}
         hidden
         aria-label={`เลือกรูปเฉลยภาพที่ ${index + 1}`}
         onChange={(e) => {

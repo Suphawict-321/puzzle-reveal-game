@@ -110,3 +110,33 @@ svg g:focus, svg g:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   .btn, .piece .hl { transition: none; }
 }
+
+/* SweetAlert2 ในธีมกระดาษ */
+.swal2-container.swal2-backdrop-show { background: rgb(30 27 24 / 0.45); }
+.swal-paper {
+  background: var(--color-card) !important;
+  border: 2px solid var(--color-ink);
+  border-radius: 8px !important;
+  box-shadow: var(--shadow-hard-lg);
+  color: var(--color-ink) !important;
+  font-family: var(--font-sans);
+  width: min(34rem, 92vw) !important;
+}
+.swal-paper-title { font-family: var(--font-display); font-weight: 600; color: var(--color-ink) !important; }
+.swal-paper-body { text-align: left !important; font-size: 0.95rem !important; color: var(--color-ink2) !important; max-height: 60vh; overflow-y: auto; }
+.swal-problem + .swal-problem { margin-top: 1rem; padding-top: 1rem; border-top: 2px dashed rgb(30 27 24 / 0.25); }
+.swal-problem h3 { font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; color: var(--color-ink); margin: 0 0 0.25rem; }
+.swal-problem p { margin: 0; }
+.swal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 0.5rem; }
+.swal-chip {
+  font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-ink);
+  background: var(--color-paper); border: 1.5px solid var(--color-ink); border-radius: 4px;
+  padding: 1px 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.swal-chip-more { font-family: var(--font-sans); background: transparent; border-style: dashed; }
+.swal-fix-label {
+  display: inline-block; margin-top: 0.75rem; padding: 0 8px; transform: rotate(-1deg);
+  font-family: var(--font-display); font-weight: 500; color: var(--color-ink); background: var(--color-mint);
+}
+.swal-problem ul { margin: 0.4rem 0 0; padding-left: 1.2rem; list-style: disc; }
+.swal-problem li + li { margin-top: 0.2rem; }
